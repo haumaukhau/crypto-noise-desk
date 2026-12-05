@@ -1,0 +1,49 @@
+name: Crypto Noise Desk
+
+on:
+  schedule:
+    - cron: "2,12,22,32,42,52 * * * *"   # every 10 minutes, 24/7 (UTC)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "run = normal check, test = send a test message to your phone"
+        required: true
+        default: "test"
+        type: choice
+        options: [test, run]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: noise-desk
+  cancel-in-progress: false
+
+jobs:
+  desk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run the desk
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          MODE: ${{ github.event.inputs.mode || 'run' }}
+        run: python noise_desk_bot.py
+
+      - name: Save what was sent
+        if: always()
+        run: |
+          git config user.name "noise-desk-bot"
+          git config user.email "noise-desk-bot@users.noreply.github.com"
+          git add state.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "desk state $(date -u +%Y-%m-%dT%H:%MZ)"
+            git pull --rebase --autostash || true
+            git push || true
+          fi
